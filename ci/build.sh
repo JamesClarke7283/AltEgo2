@@ -25,6 +25,15 @@ install_tool trunk \
     https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-musl.tar.gz \
     4a90216d93c553f3d8b7401fce0dee588e0fb1eb1c6a379ebac81fabe820f25b
 export PATH="$tools:$PATH"
+
+# Bookworm's NSIS 3.08 lacks the Restart Manager definitions used by Tauri.
+# Add the 3.13 header in a private copy of the compiler's resource directory.
+export NSISDIR="$tools/nsis"
+cp -r /usr/share/nsis "$NSISDIR"
+header="$NSISDIR/Include/Win/RestartManager.nsh"
+curl -fsSL --retry 4 https://raw.githubusercontent.com/kichik/nsis/v313/Include/Win/RestartManager.nsh -o "$header"
+echo "67149978412da9b283e2e1abe48a360093df9caf6363373e2cabe463978b7c0e  $header" | sha256sum --check -
+
 cargo fetch --locked
 cargo test --locked -p xtask
 

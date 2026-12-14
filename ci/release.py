@@ -3,7 +3,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import sys
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -35,7 +34,7 @@ def checksum(path):
         return None
 
 
-def main(action):
+def main():
     sums = dist / "SHA256SUMS"
     files = {name: digest for digest, name in
              (line.split() for line in sums.read_text().splitlines())}
@@ -49,7 +48,7 @@ def main(action):
     for name, digest in files.items():
         path = f"{package}/{name}"
         existing = checksum(path)
-        if action == "upload" and existing is None:
+        if existing is None:
             with (dist / name).open("rb") as data, request(path, "PUT", data):
                 pass
             existing = checksum(path)
@@ -59,20 +58,19 @@ def main(action):
         links.append({"name": name, "url": project + path,
                       "direct_asset_path": "/" + name, "link_type": "package"})
 
-    if action == "publish":
-        payload = {
-            "tag_name": tag,
-            "name": f"AltEgo 2 {tag}",
-            "description": (
-                "Desktop release for Windows x64 and Linux x86_64.\n\n"
-                "On Windows, run the unsigned setup.exe installer. On Linux, choose "
-                "the DEB, RPM or AppImage. SHA256SUMS contains the download checksums."
-            ),
-            "assets": {"links": links},
-        }
-        with request("/releases", "POST", payload) as response:
-            print(json.load(response)["_links"]["self"])
+    payload = {
+        "tag_name": tag,
+        "name": f"AltEgo 2 {tag}",
+        "description": (
+            "Desktop release for Windows x64 and Linux x86_64.\n\n"
+            "On Windows, run the unsigned setup.exe installer. On Linux, choose "
+            "the DEB, RPM or AppImage. SHA256SUMS contains the download checksums."
+        ),
+        "assets": {"links": links},
+    }
+    with request("/releases", "POST", payload) as response:
+        print(json.load(response)["_links"]["self"])
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main()

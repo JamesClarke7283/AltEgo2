@@ -54,6 +54,6 @@ Linux Docker runner. MinGW cross-compiles the Windows executable and NSIS
 packages it. CI extracts the installer to check the payload before uploading.
 The release links to the verified files and SHA256SUMS in the package registry.
 
-Run a branch pipeline manually for a build without publishing. Job artifacts
-keep the EXE, DEB and RPM for seven days. The AppImage is available on tagged
-releases because it can exceed the instance's job artifact size limit.
+Run a branch pipeline manually to test the build without publishing.
+GitLab keeps all four installers and their checksums as job artifacts for
+seven days. The release downloads remain available in the package registry.
