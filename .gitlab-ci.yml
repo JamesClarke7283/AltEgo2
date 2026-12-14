@@ -8,15 +8,26 @@ stages: [build, publish]
 
 # The Linux Docker runner accepts untagged jobs. Windows11 is protected and
 # unnecessary for the NSIS installer, which MinGW can build on Linux.
-desktop:
+.linux-build:
   stage: build
-  image: rust:1.100.1-bookworm
   timeout: 2h
   variables:
     DEBIAN_FRONTEND: noninteractive
     RUSTUP_TOOLCHAIN: "1.100.1"
     CARGO_BUILD_JOBS: "4"
     CARGO_NET_RETRY: "5"
+  artifacts:
+    expire_in: 7 days
+    paths:
+      - dist/
+
+desktop:
+  extends: .linux-build
+  image: rust:1.100.1-bookworm
+  rules:
+    - if: '$CI_COMMIT_BRANCH && $MACOS_SOURCE_TAG'
+      when: never
+    - when: on_success
   script:
     - apt-get update -qq
     - >-
@@ -25,10 +36,16 @@ desktop:
       patchelf file libfuse2 xdg-utils desktop-file-utils libgtk-3-bin
       gcc-mingw-w64-x86-64-win32 nsis p7zip-full python3
     - bash ci/build.sh
-  artifacts:
-    expire_in: 7 days
-    paths:
-      - dist/
+
+apple-silicon:
+  extends: .linux-build
+  image: rust:1.100.1-trixie
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - apt-get update -qq
+    - apt-get install -y --no-install-recommends clang lld llvm python3 7zip file
+    - bash ci/macos.sh
 
 publish:
   stage: publish

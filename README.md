@@ -44,16 +44,28 @@ frontend and the desktop app. Mobile builds are disabled locally and in CI.
 ## Releases
 
 Download [GitLab releases](https://git.novora.ai/novora/AltEgo2/-/releases)
-for Windows x64 (NSIS setup.exe) and Linux x86_64 (DEB, RPM and AppImage).
-The Windows installer is unsigned.
+for Windows x64 (NSIS setup.exe), Linux x86_64 (DEB, RPM and AppImage), and
+macOS on Apple silicon (DMG and compressed .app). The Windows installer is
+unsigned. The Mac app has an ad hoc signature and no Apple notarization, so
+macOS may block it on first launch.
+
+For a local build on an Apple silicon Mac, install the prerequisites above and run
+`cargo tauri build --target aarch64-apple-darwin --bundles app,dmg`.
 
 To publish, set the same version in `src-tauri/Cargo.toml` and
 `src-tauri/tauri.conf.json`, refresh `Cargo.lock`, commit the changes and push
-a matching tag such as `v0.1.0`. GitLab builds both platforms on the untagged
+a matching tag such as `v0.1.0`. GitLab builds all platforms on the untagged
 Linux Docker runner. MinGW cross-compiles the Windows executable and NSIS
 packages it. CI extracts the installer to check the payload before uploading.
-The release links to the verified files and SHA256SUMS in the package registry.
+The Apple silicon job uses Clang, LLD and the macOS 15.5 SDK to cross-compile
+the app. It signs the bundle with rcodesign, creates the DMG with Zapp and
+checks the packaged executable. CI downloads a checksum-pinned SDK from
+[macosx-sdks](https://github.com/joseluisq/macosx-sdks). The SDK is excluded
+from release files. The release links to all six downloads and a combined
+SHA256SUMS in the package registry.
 
 Run a branch pipeline manually to test the build without publishing.
-GitLab keeps all four installers and their checksums as job artifacts for
-seven days. The release downloads remain available in the package registry.
+Set `MACOS_SOURCE_TAG` in a branch pipeline to build only the Apple silicon
+packages from an existing release tag. The job uses the branch's build scripts
+and the tag's source. GitLab keeps build artifacts for seven days. Published
+downloads remain available in the package registry.

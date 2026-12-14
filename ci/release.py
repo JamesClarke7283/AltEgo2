@@ -36,13 +36,21 @@ def checksum(path):
 
 def main():
     sums = dist / "SHA256SUMS"
-    files = {name: digest for digest, name in
-             (line.split() for line in sums.read_text().splitlines())}
+    manifests = [sums, dist / "SHA256SUMS-macos"]
+    files = {}
+    for manifest in manifests:
+        for line in manifest.read_text().splitlines():
+            digest, name = line.split()
+            if name in files:
+                raise ValueError(f"Duplicate package: {name}")
+            files[name] = digest
     expected = {f"AltEgo2-{version}-{suffix}" for suffix in (
-        "windows-x64-setup.exe", "linux-amd64.deb", "linux-x86_64.rpm", "linux-x86_64.AppImage"
+        "windows-x64-setup.exe", "linux-amd64.deb", "linux-x86_64.rpm", "linux-x86_64.AppImage",
+        "macos-arm64.app.tar.gz", "macos-arm64.dmg",
     )}
     if set(files) != expected:
         raise ValueError(f"Unexpected packages for {tag}")
+    sums.write_text("".join(f"{digest}  {name}\n" for name, digest in files.items()))
     files[sums.name] = hashlib.sha256(sums.read_bytes()).hexdigest()
     links = []
     for name, digest in files.items():
@@ -62,9 +70,11 @@ def main():
         "tag_name": tag,
         "name": f"AltEgo 2 {tag}",
         "description": (
-            "Desktop release for Windows x64 and Linux x86_64.\n\n"
+            "Desktop release for Windows x64, Linux x86_64 and macOS on Apple silicon.\n\n"
             "On Windows, run the unsigned setup.exe installer. On Linux, choose "
-            "the DEB, RPM or AppImage. SHA256SUMS contains the download checksums."
+            "the DEB, RPM or AppImage. On an Apple silicon Mac, open the DMG and drag "
+            "AltEgo 2 into Applications. The Mac app is ad hoc signed and has not been "
+            "notarized by Apple. SHA256SUMS contains the download checksums."
         ),
         "assets": {"links": links},
     }
