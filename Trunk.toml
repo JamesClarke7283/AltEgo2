@@ -1,19 +1,12 @@
 [build]
 target = "./src-ui/index.html"
 dist = "./src-ui/dist"
+minify = "on_release"
 
 [watch]
 ignore = ["./src-tauri"]
 
 [serve]
-address = "127.0.0.1"
+addresses = ["127.0.0.1"]
 port = 1420
 open = false
-
-[[hooks]]
-stage = "pre_build"
-command = "sh"
-command_arguments = [
-    "-c",
-    "NODE_ENV=production tailwindcss -i ./src-ui/public/css/input.css -o ./src-ui/public/css/tailwind.min.css --minify",
-]

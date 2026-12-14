@@ -22,7 +22,7 @@
     "withGlobalTauri": true
   },
   "build": {
-    "beforeBuildCommand": "trunk build",
+    "beforeBuildCommand": "cargo xtask before-build",
     "beforeDevCommand": "trunk serve",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../src-ui/dist"
@@ -39,7 +39,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "licenseFile": "",
     "linux": {
       "appimage": {},
       "deb": {

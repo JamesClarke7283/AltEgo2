@@ -4,8 +4,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Content paths. Tailwind v4 can auto-detect, but being explicit avoids surprises. */
-@source "../../index.html";
-@source "../../src/**/*.rs";
+@source "./*.html";
+@source "./src/**/*.rs";
 
 /* App-level styles ------------------------------------------------------ */
 
