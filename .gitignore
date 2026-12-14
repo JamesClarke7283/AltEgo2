@@ -1,5 +1,4 @@
 # Logs
-Cargo.lock
 logs
 *.log
 npm-debug.log*
