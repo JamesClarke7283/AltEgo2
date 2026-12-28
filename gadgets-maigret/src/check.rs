@@ -97,6 +97,11 @@ pub(crate) async fn check_site(
     for (k, v) in &def.headers {
         req = req.header(k, v);
     }
+    if let Some(payload) = &def.payload {
+        let quoted = serde_json::Value::String(username.to_string()).to_string();
+        let body = payload.to_string().replace("{username}", &quoted[1..quoted.len() - 1]);
+        req = req.header("Content-Type", "application/json").body(body);
+    }
     req = req.timeout(per_request_timeout);
 
     let send_result = req.send().await;
@@ -128,7 +133,7 @@ pub(crate) async fn check_site(
         }
     };
 
-    let status = classify(resp, def, username, &display_url).await;
+    let status = classify(resp, def).await;
     let elapsed_ms = started.elapsed().as_millis() as u64;
 
     SiteCheckResult {
@@ -145,8 +150,6 @@ pub(crate) async fn check_site(
 async fn classify(
     resp: reqwest::Response,
     def: &SiteDef,
-    username: &str,
-    expected_url: &str,
 ) -> CheckStatus {
     let code = resp.status().as_u16();
 
@@ -172,14 +175,12 @@ async fn classify(
         }
 
         "response_url" => {
-            let final_url = resp.url().to_string();
-            // A Maigret response_url site claims the username when the
-            // server does NOT redirect away — i.e. the final URL still
-            // contains the username in path/query.
-            if final_url.contains(username) || final_url == expected_url {
-                CheckStatus::Claimed
-            } else {
-                CheckStatus::Available
+            // The profile exists when the page answers directly instead of
+            // redirecting somewhere else.
+            match code {
+                200..=299 => CheckStatus::Claimed,
+                300..=499 if code != 429 => CheckStatus::Available,
+                _ => CheckStatus::Unknown { reason: format!("http_{code}") },
             }
         }
 
@@ -205,28 +206,27 @@ async fn classify(
                 }
             };
             let body_str = String::from_utf8_lossy(&body);
-            if def
-                .absence_strs
-                .iter()
-                .any(|s| !s.is_empty() && body_str.contains(s.as_str()))
-            {
-                return CheckStatus::Available;
-            }
-            if def
-                .presense_strs
-                .iter()
-                .any(|s| !s.is_empty() && body_str.contains(s.as_str()))
-            {
-                return CheckStatus::Claimed;
-            }
-            // Heuristic: a 2xx with neither marker present is most likely
-            // a claimed profile on a site whose markers have drifted.
-            if (200..400).contains(&code) {
-                CheckStatus::Claimed
-            } else {
-                CheckStatus::Available
-            }
+            judge_body(&body_str, code, def)
         }
+    }
+}
+
+/// Decide a "message" site from the text of its page.
+fn judge_body(body: &str, code: u16, def: &SiteDef) -> CheckStatus {
+    let has = |list: &[String]| list.iter().any(|s| !s.is_empty() && body.contains(s.as_str()));
+    if has(&def.error_strs) {
+        return CheckStatus::Unknown { reason: "site_refused_check".into() };
+    }
+    if has(&def.absence_strs) {
+        return CheckStatus::Available;
+    }
+    // When the site has markers for an existing profile, one must be there.
+    // Without markers of that kind, the missing "not found" text is all there
+    // is to go on.
+    if has(&def.presense_strs) || (def.presense_strs.is_empty() && (200..300).contains(&code)) {
+        CheckStatus::Claimed
+    } else {
+        CheckStatus::Available
     }
 }
 
@@ -255,4 +255,42 @@ async fn read_capped_body(resp: reqwest::Response) -> Result<Vec<u8>, String> {
         }
     }
     Ok(buf)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn def(present: &[&str], absent: &[&str], errors: &[&str]) -> SiteDef {
+        let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
+        SiteDef {
+            url: String::new(),
+            url_probe: None,
+            url_main: None,
+            regex_check: None,
+            check_type: "message".into(),
+            presense_strs: own(present),
+            absence_strs: own(absent),
+            headers: Default::default(),
+            tags: Vec::new(),
+            disabled: false,
+            request_method: None,
+            ignore_403: false,
+            error_strs: own(errors),
+            payload: None,
+            rank: 0,
+        }
+    }
+
+    #[test]
+    fn a_page_without_the_profile_marker_is_not_a_hit() {
+        let d = def(&["profile-card"], &["no such user"], &["search is off"]);
+        assert!(matches!(judge_body("<div profile-card>", 200, &d), CheckStatus::Claimed));
+        assert!(matches!(judge_body("welcome", 200, &d), CheckStatus::Available));
+        assert!(matches!(judge_body("no such user profile-card", 200, &d), CheckStatus::Available));
+        assert!(matches!(judge_body("search is off", 200, &d), CheckStatus::Unknown { .. }));
+        let only_absent = def(&[], &["no such user"], &[]);
+        assert!(matches!(judge_body("welcome", 200, &only_absent), CheckStatus::Claimed));
+        assert!(matches!(judge_body("welcome", 404, &only_absent), CheckStatus::Available));
+    }
 }

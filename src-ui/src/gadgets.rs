@@ -1,4 +1,8 @@
-//! Gadget registry — AltEgo's equivalent of Maltego *transforms*.
+//! The username sweep, and the registry it sits in.
+//!
+//! Every other gadget comes from the `gadgets-general` catalogue and runs
+//! through `crate::lookup`. The sweep has its own path because its results
+//! stream in over a minute or so.
 //!
 //! A gadget is a named action that, given a node, can enrich the graph
 //! (fetch data, add child nodes, run OSINT sweeps, …). Each `GadgetDef`
@@ -14,6 +18,7 @@ use wasm_bindgen_futures::spawn_local;
 use gadgets_maigret::{ProgressBatch, StatusCounts};
 use indexmap::IndexMap;
 
+use crate::lookup;
 use crate::state::{AppState, EntityType, GadgetRun, Node};
 use crate::tauri_bridge;
 
@@ -26,19 +31,17 @@ pub struct GadgetDef {
     pub label: &'static str,
     /// Tooltip / one-line description.
     pub description: &'static str,
-    /// Entity types this gadget is applicable to.
-    pub applies_to: &'static [EntityType],
+    /// Entity types this gadget is applicable to, subtypes included.
+    pub applies_to: &'static [&'static str],
     /// Entry point — gets a snapshot of app state + the target node.
     pub run: fn(AppState, &Node),
 }
 
-/// The sole gadget for now — the Maigret username sweep. Future gadgets
-/// append here with their own `applies_to` array.
 pub const GADGETS: &[GadgetDef] = &[GadgetDef {
     id: "maigret_check_username",
     label: "Check Username",
-    description: "Test this alias against ~3000 websites (Maigret).",
-    applies_to: &[EntityType::Alias],
+    description: "Look for this username on about 3,000 websites (Maigret).",
+    applies_to: &["Alias", "Affiliation"],
     run: run_check_username,
 }];
 
@@ -46,7 +49,7 @@ pub const GADGETS: &[GadgetDef] = &[GadgetDef {
 pub fn gadgets_for(entity: EntityType) -> Vec<&'static GadgetDef> {
     GADGETS
         .iter()
-        .filter(|g| g.applies_to.contains(&entity))
+        .filter(|g| g.applies_to.iter().any(|kind| gadgets_general::is_a(&entity.name(), kind)))
         .collect()
 }
 
@@ -54,10 +57,10 @@ pub fn gadgets_for(entity: EntityType) -> Vec<&'static GadgetDef> {
 // Gadget implementations
 // ---------------------------------------------------------------------------
 
-/// Launch the Maigret username sweep for an Alias node.
+/// Launch the Maigret username sweep for an alias or a profile.
 ///
 /// Flow:
-///   1. Read the Alias `Handle` property; bail with an alert if empty.
+///   1. Read the username; bail with an alert if empty.
 ///   2. Seed a fresh `GadgetRun` in AppState and focus the panel on it.
 ///   3. Subscribe to `gadget-progress::<run_id>`; patch the run as events
 ///      arrive (this is what produces the live feed).
@@ -65,12 +68,15 @@ pub fn gadgets_for(entity: EntityType) -> Vec<&'static GadgetDef> {
 ///      the final `Vec<SiteCheckResult>` into the run and mark it done.
 fn run_check_username(state: AppState, node: &Node) {
     // ---- 1. extract the username ----
+    // Profiles carry it in `Username`, aliases in their name.
     let username = node
         .properties
-        .get("Handle")
-        .cloned()
+        .get("Username")
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .or_else(|| (node.entity_type == EntityType::Alias).then(|| node.primary_value()))
         .unwrap_or_default()
-        .trim()
+        .trim_start_matches('@')
         .to_string();
     log::info!(
         "[gadget] run_check_username invoked (username={:?}, node_id={:?})",
@@ -78,21 +84,33 @@ fn run_check_username(state: AppState, node: &Node) {
         node.id
     );
     if username.is_empty() {
-        log::warn!("[gadget] aborting: Handle is empty");
+        log::warn!("[gadget] aborting: no username");
         if let Some(w) = web_sys::window() {
             let _ = w.alert_with_message(
-                "Set a Handle on this Alias before running the username check.",
+                "This node has no username yet. Fill it in and try again.",
             );
         }
         return;
     }
 
+    // Asked again while the same sweep is still going: show that one rather
+    // than starting a second.
+    let title = format!("Check Username: {username}");
+    let running = state.gadget_runs.with_untracked(|runs| {
+        runs.values()
+            .find(|r| r.source_node_id == node.id && r.title == title && !r.finished.get_untracked())
+            .map(|r| r.run_id.clone())
+    });
+    if running.is_some() {
+        state.active_gadget_run.set(running);
+        return;
+    }
+
     // ---- 2. seed state ----
     let run_id = generate_run_id();
-    let title = format!("Check Username: {username}");
     let run_id_for_state = run_id.clone();
     let source_node_id = node.id;
-    let new_run = GadgetRun {
+    let new_run = state.keep(|| GadgetRun {
         run_id: run_id_for_state.clone(),
         title: title.clone(),
         source_node_id,
@@ -103,11 +121,12 @@ fn run_check_username(state: AppState, node: &Node) {
         spawned_nodes: RwSignal::new(IndexMap::new()),
         finished: RwSignal::new(false),
         error: RwSignal::new(None),
-    };
+    });
     state.gadget_runs.update(|runs: &mut IndexMap<String, GadgetRun>| {
         runs.insert(run_id_for_state, new_run);
     });
     state.active_gadget_run.set(Some(run_id.clone()));
+    lookup::show_loading(state, &run_id, &title, "Maigret");
     log::info!("[gadget] GadgetRun seeded, panel should now be visible (run_id={run_id})");
 
     // ---- 3. subscribe BEFORE invoking ----
@@ -157,7 +176,7 @@ fn run_check_username(state: AppState, node: &Node) {
         // Now that the subscription is live, pump and invoke can run
         // concurrently without racing.
         let pump = async {
-            let Some(mut stream) = stream else { return };
+            let Some(mut stream) = stream else { return futures::future::pending().await };
             use futures::StreamExt;
             let mut batches_seen = 0usize;
             while let Some(ev) = stream.next().await {
@@ -184,6 +203,8 @@ fn run_check_username(state: AppState, node: &Node) {
                         }
                     });
                     run.results.update(|v| v.extend(batch.new_results));
+                    // From here on the panel shows what is going on.
+                    lookup::hide_loading(state, &run_id_for_pump);
                 }
             }
             log::info!("[gadget] event stream ended after {batches_seen} batches");
@@ -221,15 +242,20 @@ fn run_check_username(state: AppState, node: &Node) {
                 }
                 Err(e) => {
                     log::error!("[gadget] backend error: {e}");
-                    run.error.set(Some(e));
+                    // Cancelled halfway: keep what was found.
+                    if e != tauri_bridge::CANCELLED || run.results.with_untracked(|r| r.is_empty()) {
+                        run.error.set(Some(e));
+                    }
                     run.finished.set(true);
                 }
             }
         };
 
-        // Pump exits when the backend stops emitting (channel closes
-        // after invoke resolves). Invoke resolves when the sweep ends.
-        futures::join!(pump, invoke);
+        // The event stream never ends by itself. Dropping it when the sweep
+        // is over is what unsubscribes the listener.
+        futures::pin_mut!(pump, invoke);
+        futures::future::select(pump, invoke).await;
+        lookup::hide_loading(state, &run_id_for_pump);
         log::info!("[gadget] run {run_id_for_pump} fully drained");
     });
 }
@@ -237,7 +263,7 @@ fn run_check_username(state: AppState, node: &Node) {
 /// Cheap process-local unique id. We don't need cryptographic uniqueness;
 /// just something the backend can route progress events to and that's
 /// distinct between concurrent runs.
-fn generate_run_id() -> String {
+pub fn generate_run_id() -> String {
     let ms = js_sys::Date::now() as u64;
     let rand = (js_sys::Math::random() * 1_000_000_000.0) as u64;
     format!("run-{ms}-{rand}")

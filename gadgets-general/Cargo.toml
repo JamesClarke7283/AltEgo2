@@ -1,0 +1,55 @@
+[package]
+name = "gadgets-general"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "General gadget catalogue and runner for AltEgo 2."
+license = "AGPL-3.0-or-later"
+
+[features]
+# "native" is the network side, used by the Tauri backend. The frontend turns
+# it off and gets only the catalogue and the shared serde types.
+default = ["native"]
+native = [
+    "dep:base64",
+    "dep:futures",
+    "dep:hmac",
+    "dep:httpdate",
+    "dep:kamadak-exif",
+    "dep:lopdf",
+    "dep:md-5",
+    "dep:percent-encoding",
+    "dep:regex",
+    "dep:reqwest",
+    "dep:roxmltree",
+    "dep:scraper",
+    "dep:sha1",
+    "dep:sha2",
+    "dep:tokio",
+    "dep:x509-parser",
+    "dep:zip",
+]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "json"], optional = true }
+tokio = { version = "1", features = ["net", "io-util", "time", "rt", "macros"], optional = true }
+regex = { version = "1", optional = true }
+futures = { version = "0.3", optional = true }
+percent-encoding = { version = "2", optional = true }
+base64 = { version = "0.23.1", optional = true }
+roxmltree = { version = "0.21", optional = true }
+scraper = { version = "0.29.0", optional = true }
+kamadak-exif = { version = "0.6.2", optional = true }
+md-5 = { version = "0.11.0", optional = true }
+sha1 = { version = "0.11.0", optional = true }
+sha2 = { version = "0.11.0", optional = true }
+hmac = { version = "0.13.0", optional = true }
+httpdate = { version = "1", optional = true }
+x509-parser = { version = "0.18.1", optional = true }
+lopdf = { version = "0.48.0", default-features = false, optional = true }
+zip = { version = "9.7.3", default-features = false, features = ["deflate"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

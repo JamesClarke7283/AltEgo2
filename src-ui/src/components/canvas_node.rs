@@ -29,7 +29,7 @@ pub fn NodeView(node_id: NodeId) -> impl IntoView {
                     .next()
                     .cloned()
                     .filter(|s| !s.is_empty());
-                name.unwrap_or_else(|| n.entity_type.label().to_string())
+                shorten(name.unwrap_or_else(|| n.entity_type.label().to_string()))
             })
             .unwrap_or_default()
     };
@@ -195,6 +195,16 @@ pub fn NodeView(node_id: NodeId) -> impl IntoView {
             </Show>
         </g>
     }
+}
+
+/// Posts and documents can have very long names; the sidebar has them whole.
+fn shorten(name: String) -> String {
+    const MAX: usize = 40;
+    if name.chars().count() <= MAX {
+        return name;
+    }
+    let start: String = name.chars().take(MAX - 1).collect();
+    format!("{}…", start.trim_end())
 }
 
 fn client_to_world(cx: f64, cy: f64, state: AppState) -> (f64, f64) {

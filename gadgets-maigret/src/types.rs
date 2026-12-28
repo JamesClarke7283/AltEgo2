@@ -115,6 +115,9 @@ pub struct CheckOptions {
     pub tags: Vec<String>,
     /// When `true`, skip sites flagged `"disabled": true` in the Maigret DB.
     pub skip_disabled: bool,
+    /// Check at most this many sites, best-known first. The upstream list
+    /// has grown to 30 000 entries, mostly tiny forums.
+    pub max_sites: usize,
 }
 
 impl Default for CheckOptions {
@@ -125,6 +128,7 @@ impl Default for CheckOptions {
             overall_timeout_ms: None,
             tags: Vec::new(),
             skip_disabled: true,
+            max_sites: 3000,
         }
     }
 }

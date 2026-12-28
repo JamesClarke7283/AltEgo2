@@ -5,10 +5,14 @@ use leptos::prelude::*;
 
 use crate::components::canvas::Canvas;
 use crate::components::context_menu::NodeContextMenu;
+use crate::components::gadget_loading::GadgetLoading;
 use crate::components::gadget_panel::GadgetPanel;
+use crate::components::gadget_prompt::GadgetPromptDialog;
+use crate::components::gadget_results::GadgetResults;
 use crate::components::menu_bar::MenuBar;
 use crate::components::palette::EntityPalette;
 use crate::components::right_sidebar::RightSidebar;
+use crate::components::settings::{SettingsDialog, load_settings};
 use crate::components::title_bar::TitleBar;
 use crate::hotkeys;
 use crate::state::AppState;
@@ -20,6 +24,7 @@ pub fn App() -> impl IntoView {
     provide_context(state);
     theme::init(state);
     hotkeys::install(state);
+    load_settings(state);
 
     view! {
         <div class="h-screen w-screen flex flex-col \
@@ -33,12 +38,17 @@ pub fn App() -> impl IntoView {
                 <Canvas />
                 <RightSidebar />
             </div>
-            // Overlay layer — context menu + gadget results panel.
+            // Overlay layer — context menu, gadget panels, dialogs and
+            // the loading screen.
             // Rendered as siblings of the main layout so their
             // `position: fixed` is relative to the viewport, not the flex
             // row that holds the canvas and sidebars.
             <NodeContextMenu />
             <GadgetPanel />
+            <GadgetResults />
+            <GadgetPromptDialog />
+            <SettingsDialog />
+            <GadgetLoading />
         </div>
     }
 }

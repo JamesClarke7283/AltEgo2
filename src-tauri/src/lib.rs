@@ -3,8 +3,10 @@
     windows_subsystem = "windows"
 )]
 
+mod gadgets;
+
 use gadgets_maigret::{CheckOptions, Progress, ProgressBatch, SiteCheckResult};
-use tauri::{AppHandle, Emitter, Window};
+use tauri::{AppHandle, Emitter, Manager, State, Window};
 use tauri_plugin_dialog::DialogExt;
 
 // ---------------------------------------------------------------------------
@@ -133,6 +135,7 @@ async fn gadget_check_username(username: String) -> Result<Vec<SiteCheckResult>,
 #[tauri::command]
 async fn gadget_check_username_streaming(
     app: AppHandle,
+    runs: State<'_, gadgets::Runs>,
     run_id: String,
     username: String,
 ) -> Result<Vec<SiteCheckResult>, String> {
@@ -211,14 +214,26 @@ async fn gadget_check_username_streaming(
             );
         }
     });
-    gadgets_maigret::check_username_streaming(&username, CheckOptions::default(), tx).await
+    let sweep = gadgets_maigret::check_username_streaming(&username, CheckOptions::default(), tx);
+    runs.cancellable(&run_id, sweep).await
 }
 
 // ---------------------------------------------------------------------------
 
 pub fn run() {
+    // Desktop sessions often start programs with room for only 1024 open
+    // files, which the webview and a gadget's connections share. Raise it
+    // before the webview process starts, so that inherits it. Best effort.
+    let _ = rlimit::increase_nofile_limit(16_384);
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            app.manage(gadgets::Runs::default());
+            app.manage(gadgets::Store::open(app.handle()));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             minimize_window,
             toggle_maximize,
@@ -229,6 +244,12 @@ pub fn run() {
             load_graph,
             gadget_check_username,
             gadget_check_username_streaming,
+            gadgets::gadget_run,
+            gadgets::gadget_cancel,
+            gadgets::gadget_settings,
+            gadgets::gadget_set_key,
+            gadgets::gadget_set_options,
+            gadgets::open_link,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

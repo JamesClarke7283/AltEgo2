@@ -1,3 +1,3 @@
 [workspace]
-members = ["src-tauri", "src-ui", "gadgets-maigret", "xtask"]
+members = ["src-tauri", "src-ui", "gadgets-maigret", "gadgets-general", "xtask"]
 resolver = "2"

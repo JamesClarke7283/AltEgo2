@@ -10,265 +10,11 @@ use indexmap::IndexMap;
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
+pub use crate::entities::EntityType;
+
 /// Maximum depth of the undo/redo stacks. 100 is plenty for interactive
 /// editing and caps memory at a few MB even for large graphs.
 const MAX_UNDO_STACK: usize = 100;
-
-// ---------------------------------------------------------------------------
-// Entity types  — 35 variants matching Maltego's Standard entity set.
-// Reference: https://github.com/dreadl0ck/maltego/blob/main/entities.go
-// ---------------------------------------------------------------------------
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum EntityType {
-    AS,
-    Affiliation,
-    Alias,
-    Banner,
-    BuiltWithRelationship,
-    BuiltWithTechnology,
-    CircularArea,
-    Company,
-    DNSName,
-    DateTime,
-    Device,
-    Document,
-    Domain,
-    EmailAddress,
-    File,
-    GPS,
-    Hash,
-    IPv4Address,
-    Image,
-    Location,
-    MXRecord,
-    NSRecord,
-    Netblock,
-    /// Renamed from `Organisation` (British) → `Organization` (American,
-    /// matching Maltego). The serde alias keeps already-saved files loadable.
-    #[serde(alias = "Organisation")]
-    Organization,
-    Person,
-    PhoneNumber,
-    Phrase,
-    Port,
-    Sentiment,
-    Service,
-    Twit,
-    #[serde(rename = "URL")]
-    URL,
-    UniqueIdentifier,
-    WebTitle,
-    Website,
-}
-
-impl EntityType {
-    pub const ALL: [EntityType; 35] = [
-        EntityType::AS,
-        EntityType::Affiliation,
-        EntityType::Alias,
-        EntityType::Banner,
-        EntityType::BuiltWithRelationship,
-        EntityType::BuiltWithTechnology,
-        EntityType::CircularArea,
-        EntityType::Company,
-        EntityType::DNSName,
-        EntityType::DateTime,
-        EntityType::Device,
-        EntityType::Document,
-        EntityType::Domain,
-        EntityType::EmailAddress,
-        EntityType::File,
-        EntityType::GPS,
-        EntityType::Hash,
-        EntityType::IPv4Address,
-        EntityType::Image,
-        EntityType::Location,
-        EntityType::MXRecord,
-        EntityType::NSRecord,
-        EntityType::Netblock,
-        EntityType::Organization,
-        EntityType::Person,
-        EntityType::PhoneNumber,
-        EntityType::Phrase,
-        EntityType::Port,
-        EntityType::Sentiment,
-        EntityType::Service,
-        EntityType::Twit,
-        EntityType::URL,
-        EntityType::UniqueIdentifier,
-        EntityType::WebTitle,
-        EntityType::Website,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            EntityType::AS => "AS",
-            EntityType::Affiliation => "Affiliation",
-            EntityType::Alias => "Alias",
-            EntityType::Banner => "Banner",
-            EntityType::BuiltWithRelationship => "Built With Relationship",
-            EntityType::BuiltWithTechnology => "Built With Technology",
-            EntityType::CircularArea => "Circular Area",
-            EntityType::Company => "Company",
-            EntityType::DNSName => "DNS Name",
-            EntityType::DateTime => "Date / Time",
-            EntityType::Device => "Device",
-            EntityType::Document => "Document",
-            EntityType::Domain => "Domain",
-            EntityType::EmailAddress => "Email Address",
-            EntityType::File => "File",
-            EntityType::GPS => "GPS",
-            EntityType::Hash => "Hash",
-            EntityType::IPv4Address => "IPv4 Address",
-            EntityType::Image => "Image",
-            EntityType::Location => "Location",
-            EntityType::MXRecord => "MX Record",
-            EntityType::NSRecord => "NS Record",
-            EntityType::Netblock => "Netblock",
-            EntityType::Organization => "Organization",
-            EntityType::Person => "Person",
-            EntityType::PhoneNumber => "Phone Number",
-            EntityType::Phrase => "Phrase",
-            EntityType::Port => "Port",
-            EntityType::Sentiment => "Sentiment",
-            EntityType::Service => "Service",
-            EntityType::Twit => "Twit",
-            EntityType::URL => "URL",
-            EntityType::UniqueIdentifier => "Unique Identifier",
-            EntityType::WebTitle => "Web Title",
-            EntityType::Website => "Website",
-        }
-    }
-
-    /// Stable snake_case slug used in the drag-drop dataTransfer. Distinct
-    /// from the serde JSON representation (which uses the variant name
-    /// verbatim).
-    pub fn as_str(self) -> &'static str {
-        match self {
-            EntityType::AS => "as",
-            EntityType::Affiliation => "affiliation",
-            EntityType::Alias => "alias",
-            EntityType::Banner => "banner",
-            EntityType::BuiltWithRelationship => "built_with_relationship",
-            EntityType::BuiltWithTechnology => "built_with_technology",
-            EntityType::CircularArea => "circular_area",
-            EntityType::Company => "company",
-            EntityType::DNSName => "dns_name",
-            EntityType::DateTime => "datetime",
-            EntityType::Device => "device",
-            EntityType::Document => "document",
-            EntityType::Domain => "domain",
-            EntityType::EmailAddress => "email_address",
-            EntityType::File => "file",
-            EntityType::GPS => "gps",
-            EntityType::Hash => "hash",
-            EntityType::IPv4Address => "ipv4_address",
-            EntityType::Image => "image",
-            EntityType::Location => "location",
-            EntityType::MXRecord => "mx_record",
-            EntityType::NSRecord => "ns_record",
-            EntityType::Netblock => "netblock",
-            EntityType::Organization => "organization",
-            EntityType::Person => "person",
-            EntityType::PhoneNumber => "phone_number",
-            EntityType::Phrase => "phrase",
-            EntityType::Port => "port",
-            EntityType::Sentiment => "sentiment",
-            EntityType::Service => "service",
-            EntityType::Twit => "twit",
-            EntityType::URL => "url",
-            EntityType::UniqueIdentifier => "unique_identifier",
-            EntityType::WebTitle => "web_title",
-            EntityType::Website => "website",
-        }
-    }
-
-    pub fn from_str(s: &str) -> Option<EntityType> {
-        Some(match s {
-            "as" => EntityType::AS,
-            "affiliation" => EntityType::Affiliation,
-            "alias" => EntityType::Alias,
-            "banner" => EntityType::Banner,
-            "built_with_relationship" => EntityType::BuiltWithRelationship,
-            "built_with_technology" => EntityType::BuiltWithTechnology,
-            "circular_area" => EntityType::CircularArea,
-            "company" => EntityType::Company,
-            "dns_name" => EntityType::DNSName,
-            "datetime" => EntityType::DateTime,
-            "device" => EntityType::Device,
-            "document" => EntityType::Document,
-            "domain" => EntityType::Domain,
-            "email_address" => EntityType::EmailAddress,
-            "file" => EntityType::File,
-            "gps" => EntityType::GPS,
-            "hash" => EntityType::Hash,
-            "ipv4_address" => EntityType::IPv4Address,
-            "image" => EntityType::Image,
-            "location" => EntityType::Location,
-            "mx_record" => EntityType::MXRecord,
-            "ns_record" => EntityType::NSRecord,
-            "netblock" => EntityType::Netblock,
-            "organization" | "organisation" => EntityType::Organization,
-            "person" => EntityType::Person,
-            "phone_number" => EntityType::PhoneNumber,
-            "phrase" => EntityType::Phrase,
-            "port" => EntityType::Port,
-            "sentiment" => EntityType::Sentiment,
-            "service" => EntityType::Service,
-            "twit" => EntityType::Twit,
-            "url" => EntityType::URL,
-            "unique_identifier" => EntityType::UniqueIdentifier,
-            "web_title" => EntityType::WebTitle,
-            "website" => EntityType::Website,
-            _ => return None,
-        })
-    }
-
-    /// Starter property fields for a newly-dropped node. Values default to
-    /// empty strings and are editable in the right sidebar property view.
-    pub fn default_properties(self) -> IndexMap<String, String> {
-        let keys: &[&str] = match self {
-            EntityType::AS => &["AS Number", "Description", "Notes"],
-            EntityType::Affiliation => &["Name", "Network", "Profile URL", "Notes"],
-            EntityType::Alias => &["Handle", "Platform", "First Seen", "Notes"],
-            EntityType::Banner => &["Banner", "Service", "Port", "Notes"],
-            EntityType::BuiltWithRelationship => &["Name", "Category", "Notes"],
-            EntityType::BuiltWithTechnology => &["Technology", "Category", "Version", "Notes"],
-            EntityType::CircularArea => &["Name", "Latitude", "Longitude", "Radius"],
-            EntityType::Company => &["Name", "Domain", "Country", "Industry", "Notes"],
-            EntityType::DNSName => &["Name", "Record Type", "Value", "Notes"],
-            EntityType::DateTime => &["Timestamp", "Timezone", "Description"],
-            EntityType::Device => &["Name", "Type", "OS", "Notes"],
-            EntityType::Document => &["Title", "URL", "Hash", "Notes"],
-            EntityType::Domain => &["Domain", "Registrar", "Created", "Expires", "Notes"],
-            EntityType::EmailAddress => &["Address", "Domain", "Verified", "Source", "Notes"],
-            EntityType::File => &["File Name", "Path", "Size", "Hash"],
-            EntityType::GPS => &["Latitude", "Longitude", "Altitude", "Accuracy"],
-            EntityType::Hash => &["Value", "Algorithm", "Source", "Notes"],
-            EntityType::IPv4Address => &["Address", "Owner", "Country", "ASN", "Notes"],
-            EntityType::Image => &["Title", "URL", "Width", "Height", "Notes"],
-            EntityType::Location => &["Name", "City", "Country", "Latitude", "Longitude"],
-            EntityType::MXRecord => &["Value", "Priority", "Domain", "Notes"],
-            EntityType::NSRecord => &["Value", "Domain", "Notes"],
-            EntityType::Netblock => &["CIDR", "Owner", "Country", "Notes"],
-            EntityType::Organization => &["Name", "Domain", "Country", "Industry", "Notes"],
-            // Person no longer seeds an "Aliases" field — use an Alias node.
-            EntityType::Person => &["Full Name", "Date of Birth", "Location", "Notes"],
-            EntityType::PhoneNumber => &["Number", "Country", "Carrier", "Type", "Notes"],
-            EntityType::Phrase => &["Text", "Language", "Source", "Notes"],
-            EntityType::Port => &["Number", "Protocol", "Service", "State"],
-            EntityType::Sentiment => &["Text", "Score", "Polarity", "Notes"],
-            EntityType::Service => &["Name", "Port", "Version", "Banner"],
-            EntityType::Twit => &["Handle", "Content", "URL", "Date"],
-            EntityType::URL => &["URL", "Title", "Status Code", "Notes"],
-            EntityType::UniqueIdentifier => &["Value", "Kind", "Source", "Notes"],
-            EntityType::WebTitle => &["Title", "URL", "Notes"],
-            EntityType::Website => &["Domain", "URL", "Technology", "Status", "Notes"],
-        };
-        keys.iter().map(|k| (k.to_string(), String::new())).collect()
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Graph primitives
@@ -295,6 +41,20 @@ pub struct Edge {
     pub to: NodeId,
     #[serde(default)]
     pub label: Option<String>,
+}
+
+impl Node {
+    /// The value gadgets work on: the naming property, or in graphs saved
+    /// with other properties, the first one filled in.
+    pub fn primary_value(&self) -> &str {
+        self.properties
+            .get(self.entity_type.primary_key())
+            .into_iter()
+            .chain(self.properties.values())
+            .map(|v| v.trim())
+            .find(|v| !v.is_empty())
+            .unwrap_or("")
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -433,6 +193,50 @@ pub struct GadgetRun {
     pub error: RwSignal<Option<String>>,
 }
 
+/// One run of a gadget from `gadgets-general`. Its results arrive all at
+/// once, unlike the username sweep's. Same signal-per-field design as
+/// [`GadgetRun`].
+#[derive(Clone, Debug)]
+pub struct LookupRun {
+    pub run_id: String,
+    /// Catalogue id, to recognise a repeat of a run that is still going.
+    pub gadget: String,
+    pub title: String,
+    pub provider: &'static str,
+    pub source_node_id: NodeId,
+    pub output: RwSignal<gadgets_general::RunOutput>,
+    /// Result index to what adding it did to the graph.
+    pub added: RwSignal<IndexMap<usize, Added>>,
+    pub finished: RwSignal<bool>,
+    pub error: RwSignal<Option<String>>,
+}
+
+/// What adding one result did, so that a second click can take it back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Added {
+    pub node: NodeId,
+    /// `false` if the node was in the graph already and only got connected.
+    pub created: bool,
+    pub edge: Option<EdgeId>,
+}
+
+/// The loading screen: which run it covers, and since when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadingScreen {
+    pub run_id: String,
+    pub title: String,
+    pub provider: String,
+    /// `Date.now()` at the start.
+    pub started: f64,
+}
+
+/// A gadget waiting for values only the user can give.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GadgetPrompt {
+    pub gadget: String,
+    pub node_id: NodeId,
+}
+
 // ---------------------------------------------------------------------------
 // Undo / redo snapshots
 // ---------------------------------------------------------------------------
@@ -486,6 +290,16 @@ pub struct AppState {
     /// Which gadget run the bottom-right results panel is displaying.
     /// `None` = panel hidden.
     pub active_gadget_run: RwSignal<Option<String>>,
+    /// Runs of the general gadgets. Ids are unique across both maps.
+    pub lookup_runs: RwSignal<IndexMap<String, LookupRun>>,
+    /// `Some` while the loading screen is up. Hiding it leaves the run going.
+    pub loading: RwSignal<Option<LoadingScreen>>,
+    pub gadget_prompt: RwSignal<Option<GadgetPrompt>>,
+    /// The settings dialog. `Some` while open, with the text its provider
+    /// search starts with.
+    pub settings_open: RwSignal<Option<String>>,
+    /// Which API keys are saved, and the search options. Never the keys.
+    pub gadget_settings: RwSignal<gadgets_general::SettingsView>,
     // --------- dirty / save state ---------
     /// `true` when the in-memory graph has unsaved changes — i.e. it
     /// differs from whatever's on disk at `current_file_path` (or, for a
@@ -509,6 +323,8 @@ pub struct AppState {
     /// undo. Use [`AppState::begin_transaction`] / `end_transaction` to
     /// drive this.
     pub transaction_depth: RwSignal<usize>,
+    /// The app's own reactive scope, see [`AppState::keep`].
+    root: StoredValue<Owner>,
 }
 
 impl AppState {
@@ -528,11 +344,24 @@ impl AppState {
             context_menu: RwSignal::new(None),
             gadget_runs: RwSignal::new(IndexMap::new()),
             active_gadget_run: RwSignal::new(None),
+            lookup_runs: RwSignal::new(IndexMap::new()),
+            loading: RwSignal::new(None),
+            gadget_prompt: RwSignal::new(None),
+            settings_open: RwSignal::new(None),
+            gadget_settings: RwSignal::new(Default::default()),
             is_dirty: RwSignal::new(false),
             undo_stack: RwSignal::new(VecDeque::new()),
             redo_stack: RwSignal::new(VecDeque::new()),
             transaction_depth: RwSignal::new(0),
+            root: StoredValue::new(Owner::current().unwrap_or_default()),
         }
+    }
+
+    /// Create signals that live as long as the app. Signals made in a click
+    /// handler otherwise die with the component that was clicked, and the
+    /// gadget menu closes as soon as a gadget starts.
+    pub fn keep<T>(&self, create: impl FnOnce() -> T) -> T {
+        self.root.get_value().with(create)
     }
 
     /// Retrieve the shared `AppState` from context. Panics if called outside

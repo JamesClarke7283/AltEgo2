@@ -25,7 +25,12 @@ use crate::state::{AppState, EntityType, GadgetRun, NodeId};
 #[component]
 pub fn GadgetPanel() -> impl IntoView {
     let state = AppState::expect();
-    let visible = move || state.active_gadget_run.get().is_some();
+    // Runs of the other gadgets have their own panel (`gadget_results`), and
+    // the loading screen comes first.
+    let visible = move || {
+        let covered = state.loading.with(|l| l.as_ref().map(|l| l.run_id.clone()));
+        state.active_gadget_run.get().is_some_and(|id| covered.as_ref() != Some(&id) && state.gadget_runs.with(|m| m.contains_key(&id)))
+    };
     view! {
         <Show when=visible fallback=|| ()>
             <PanelBody />
@@ -100,6 +105,18 @@ fn PanelBody() -> impl IntoView {
                 <span class="ml-auto text-xs text-zinc-500 dark:text-zinc-400">
                     {move || format!("{}/{}", completed(), total())}
                 </span>
+                <Show when=move || !finished() fallback=|| ()>
+                    <button
+                        class="text-xs rounded px-1.5 py-0.5 text-zinc-500 dark:text-zinc-400 \
+                               hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                        title="Stop checking and keep what was found"
+                        on:click=move |_| {
+                            if let Some(id) = state.active_gadget_run.get_untracked() {
+                                crate::lookup::cancel(state, id);
+                            }
+                        }
+                    >"Stop"</button>
+                </Show>
                 <button
                     class="text-zinc-500 hover:text-zinc-900 dark:hover:text-white \
                            rounded px-1 leading-none"
@@ -415,7 +432,7 @@ fn toggle_spawn(state: AppState, site: &str, url: &str, favicon_source_url: &str
     let Some(source_pos) = source_pos else {
         if let Some(w) = web_sys::window() {
             let _ = w.alert_with_message(
-                "The source Alias node has been deleted — can't attach a new child node.",
+                "The node this gadget ran on is gone, so there is nothing to attach results to.",
             );
         }
         if tracked_id.is_some() {

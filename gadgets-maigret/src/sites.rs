@@ -53,6 +53,13 @@ pub(crate) struct SiteDef {
     /// Treat HTTP 403 as "not found" rather than "blocked". Some engines
     /// (XenForo in particular) set this.
     pub ignore_403: bool,
+    /// Page texts that mean the check itself failed (search disabled, bot
+    /// wall, …), so neither "claimed" nor "available" can be concluded.
+    pub error_strs: Vec<String>,
+    /// JSON body for the few sites checked with a POST.
+    pub payload: Option<serde_json::Value>,
+    /// Traffic rank, lower is bigger. Most small forums have none.
+    pub rank: u64,
 }
 
 static SITES_CACHE: OnceCell<Arc<Vec<(String, SiteDef)>>> = OnceCell::const_new();
@@ -72,8 +79,8 @@ struct RawEngine {
     site: serde_json::Value,
 }
 
-/// Load (and cache) the site database. Returns a flat list sorted by site
-/// name for deterministic iteration.
+/// Load (and cache) the site database. Returns a flat list, best-known sites
+/// first and then by name, so a capped sweep covers the ones that matter.
 pub(crate) async fn load_sites() -> Result<Arc<Vec<(String, SiteDef)>>, String> {
     SITES_CACHE
         .get_or_try_init(|| async {
@@ -141,14 +148,23 @@ fn flatten(raw: RawDb) -> Vec<(String, SiteDef)> {
         let Some(def) = coerce(site_obj) else { continue };
         out.push((name, def));
     }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.sort_by(|a, b| a.1.rank.cmp(&b.1.rank).then_with(|| a.0.cmp(&b.0)));
     out
 }
 
 /// Pull the fields we care about out of a raw JSON object. `None` means
 /// the entry is unusable (missing URL or checkType) and should be skipped.
 fn coerce(m: serde_json::Map<String, serde_json::Value>) -> Option<SiteDef> {
-    let url = m.get("url")?.as_str()?.to_string();
+    let text = |key: &str| m.get(key).and_then(|v| v.as_str());
+    // Engine URLs are templates such as `{urlMain}{urlSubpath}/u/{username}`.
+    let expand = |url: &str| {
+        url.replace("{urlMain}", text("urlMain").unwrap_or_default().trim_end_matches('/'))
+            .replace("{urlSubpath}", text("urlSubpath").unwrap_or_default())
+    };
+    let url = expand(text("url")?);
+    if !url.starts_with("http") {
+        return None;
+    }
     let check_type = m.get("checkType")?.as_str()?.to_string();
 
     let str_list = |key: &str| -> Vec<String> {
@@ -174,7 +190,7 @@ fn coerce(m: serde_json::Map<String, serde_json::Value>) -> Option<SiteDef> {
 
     Some(SiteDef {
         url,
-        url_probe: m.get("urlProbe").and_then(|v| v.as_str()).map(str::to_owned),
+        url_probe: text("urlProbe").map(expand),
         url_main: m.get("urlMain").and_then(|v| v.as_str()).map(str::to_owned),
         regex_check: m
             .get("regexCheck")
@@ -191,6 +207,13 @@ fn coerce(m: serde_json::Map<String, serde_json::Value>) -> Option<SiteDef> {
             .and_then(|v| v.as_str())
             .map(str::to_owned),
         ignore_403: m.get("ignore403").and_then(|v| v.as_bool()).unwrap_or(false),
+        error_strs: m
+            .get("errors")
+            .and_then(|v| v.as_object())
+            .map(|o| o.keys().cloned().collect())
+            .unwrap_or_default(),
+        payload: m.get("requestPayload").cloned(),
+        rank: m.get("alexaRank").and_then(|v| v.as_u64()).unwrap_or(u64::MAX),
     })
 }
 
@@ -209,5 +232,31 @@ mod tests {
             "expected >1000 usable sites, got {}",
             flat.len()
         );
+        // Every template must be filled in, or the request cannot be sent.
+        for (name, def) in &flat {
+            for url in [Some(&def.url), def.url_probe.as_ref()].into_iter().flatten() {
+                assert!(!url.contains("{url") && url.starts_with("http"), "{name}: {url}");
+            }
+        }
+    }
+
+    #[test]
+    fn engine_urls_are_expanded_and_big_sites_come_first() {
+        let raw: RawDb = serde_json::from_value(serde_json::json!({
+            "engines": {"Forum": {"site": {
+                "checkType": "message",
+                "url": "{urlMain}{urlSubpath}/u/{username}",
+                "errors": {"Search is off": "flood"},
+            }}},
+            "sites": {
+                "A small forum": {"engine": "Forum", "urlMain": "https://f.example/", "urlSubpath": "/board"},
+                "Big": {"checkType": "status_code", "url": "https://big.example/{username}", "alexaRank": 5},
+            },
+        }))
+        .unwrap();
+        let flat = flatten(raw);
+        assert_eq!(flat[0].0, "Big");
+        assert_eq!(flat[1].1.url, "https://f.example/board/u/{username}");
+        assert_eq!(flat[1].1.error_strs, ["Search is off"]);
     }
 }

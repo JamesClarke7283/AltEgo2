@@ -6,7 +6,7 @@
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
-use crate::components::icons::{IconSunburst, IconWinClose, IconWinMaximize, IconWinMinimize};
+use crate::components::icons::{IconSettings, IconSunburst, IconWinClose, IconWinMaximize, IconWinMinimize};
 use crate::state::AppState;
 use crate::tauri_bridge;
 
@@ -87,6 +87,12 @@ pub fn TitleBar() -> impl IntoView {
                 <span class=dot_class style=dot_style title=dot_title></span>
             </div>
             <div class="flex items-center h-full no-drag">
+                <TitleBarButton
+                    on_click=Box::new(move |_| state.settings_open.set(Some(String::new())))
+                    kind=ButtonKind::Normal title="Settings"
+                >
+                    <IconSettings class="w-4 h-4".to_string() />
+                </TitleBarButton>
                 <TitleBarButton on_click=Box::new(on_minimize) kind=ButtonKind::Normal title="Minimize">
                     <IconWinMinimize class="w-4 h-4".to_string() />
                 </TitleBarButton>

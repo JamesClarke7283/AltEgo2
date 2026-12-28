@@ -4,6 +4,7 @@
 //! plugin bindings) keeps the IPC surface stable and visible in the
 //! `src-tauri/src/lib.rs` invoke_handler list.
 
+use gadgets_general::{RunOutput, RunRequest, SearchEngine, SettingsView};
 use serde::{Deserialize, Serialize};
 use tauri_wasm_rs::api::core::invoke;
 
@@ -112,6 +113,81 @@ pub async fn gadget_check_username_streaming(
     .await
     {
         Ok(v) => Ok(v),
-        Err(js) => Err(format!("{js:?}")),
+        Err(e) => Err(error_text(e)),
     }
+}
+
+/// The message a command failed with. The bindings wrap a string in
+/// `JsValue("…")`.
+fn error_text(e: tauri_wasm_rs::Error) -> String {
+    let tauri_wasm_rs::Error::Command(raw) = &e else {
+        return e.to_string();
+    };
+    let Some(quoted) = raw.strip_prefix("JsValue(").and_then(|s| s.strip_suffix(')')) else {
+        return raw.clone();
+    };
+    serde_json::from_str(quoted).unwrap_or_else(|_| quoted.trim_matches('"').to_string())
+}
+
+/// What a run fails with after [`gadget_cancel`].
+pub const CANCELLED: &str = "Cancelled";
+
+#[derive(Serialize)]
+struct RunArgs<'a> {
+    #[serde(rename = "runId")]
+    run_id: &'a str,
+    request: &'a RunRequest,
+}
+
+/// Run one gadget from `gadgets-general`.
+pub async fn gadget_run(run_id: &str, request: &RunRequest) -> Result<RunOutput, String> {
+    invoke("gadget_run", &RunArgs { run_id, request }).await.map_err(error_text)
+}
+
+#[derive(Serialize)]
+struct CancelArgs {
+    #[serde(rename = "runId")]
+    run_id: String,
+}
+
+/// Stop a run of either kind. Its own future then fails with [`CANCELLED`].
+pub async fn gadget_cancel(run_id: String) {
+    let _ = invoke::<_, ()>("gadget_cancel", &CancelArgs { run_id }).await;
+}
+
+pub async fn gadget_settings() -> Result<SettingsView, String> {
+    invoke("gadget_settings", &Empty {}).await.map_err(error_text)
+}
+
+#[derive(Serialize)]
+struct SetKeyArgs {
+    provider: &'static str,
+    field: &'static str,
+    value: String,
+}
+
+/// Save one credential. An empty `value` forgets it.
+pub async fn gadget_set_key(provider: &'static str, field: &'static str, value: String) -> Result<SettingsView, String> {
+    invoke("gadget_set_key", &SetKeyArgs { provider, field, value }).await.map_err(error_text)
+}
+
+#[derive(Serialize)]
+struct SetOptionsArgs {
+    #[serde(rename = "searchEngine")]
+    search_engine: SearchEngine,
+    limit: u32,
+}
+
+pub async fn gadget_set_options(search_engine: SearchEngine, limit: u32) -> Result<SettingsView, String> {
+    invoke("gadget_set_options", &SetOptionsArgs { search_engine, limit }).await.map_err(error_text)
+}
+
+#[derive(Serialize)]
+struct OpenLinkArgs {
+    url: String,
+}
+
+/// Open a web page in the user's browser.
+pub async fn open_link(url: String) -> Result<(), String> {
+    invoke("open_link", &OpenLinkArgs { url }).await.map_err(error_text)
 }

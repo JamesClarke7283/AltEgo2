@@ -28,6 +28,7 @@ pub(crate) async fn run(
         .filter(|(_, def)| {
             opts.tags.is_empty() || def.tags.iter().any(|t| opts.tags.iter().any(|w| w == t))
         })
+        .take(opts.max_sites)
         .cloned()
         .collect();
 
@@ -44,21 +45,25 @@ pub(crate) async fn run(
             .await;
     }
 
-    // Shared HTTP client. `redirect::limited(5)` matches Maigret behaviour
-    // and lets `response_url` checks observe the final landing page.
-    let client = reqwest::Client::builder()
+    // Shared HTTP clients. `response_url` sites answer an unknown name with a
+    // redirect, so those need a client that does not follow it.
+    let build = |redirects| reqwest::Client::builder()
         .timeout(Duration::from_millis(opts.per_request_timeout_ms))
-        .redirect(reqwest::redirect::Policy::limited(5))
-        .pool_idle_timeout(Duration::from_secs(30))
-        .pool_max_idle_per_host(8)
+        .redirect(redirects)
+        // Every site is visited once, so a kept-alive connection is never
+        // reused. Keeping them piled up over a thousand open sockets, which
+        // is all a desktop session allows, and broke the webview.
+        .pool_max_idle_per_host(0)
         .build()
-        .map_err(|e| format!("reqwest client init: {e}"))?;
+        .map_err(|e| format!("reqwest client init: {e}"));
+    let following = build(reqwest::redirect::Policy::limited(5))?;
+    let staying = build(reqwest::redirect::Policy::none())?;
 
     let per_req_timeout = Duration::from_millis(opts.per_request_timeout_ms);
     let concurrency = opts.concurrency.max(1);
 
     let stream = futures::stream::iter(filtered.into_iter().map(|(name, def)| {
-        let client = client.clone();
+        let client = if def.check_type == "response_url" { &staying } else { &following }.clone();
         let username = username.to_string();
         async move { check_site(&client, &name, &def, &username, per_req_timeout).await }
     }))

@@ -31,6 +31,34 @@ Run the desktop app with live frontend updates from the repository root.
 cargo tauri dev
 ```
 
+## Gadgets
+
+A gadget looks something up about a node and offers the results as new nodes.
+Right-click a node to see the gadgets for its type, or search the menu by name.
+Gadgets that need a key show a lock until you add one.
+
+- **Keys:** click the cog in the title bar. Each service has a link to where you
+  get a key. Keys are saved unencrypted in `gadgets.json` in the app's config
+  folder, readable only by your user account on Linux and macOS. They are sent
+  only to the service they belong to.
+- **Web search:** DuckDuckGo is the default and needs no key. Brave Search needs
+  an API key. DuckDuckGo limits how often you can search.
+- **Maltego transforms:** AltEgo can run transforms from any server that uses
+  Maltego's open protocol, such as a `maltego-trx` project started with
+  `python project.py runserver`. Add its address under Transform server in
+  Settings, then choose "Run a transform by name" on a node.
+- **What leaves your machine:** running a gadget sends the node's value to that
+  service. Some gadgets contact the investigated site itself.
+
+Gadgets live in `gadgets-general`, one file per theme in `src/catalog`. The
+username sweep is in `gadgets-maigret`. To add a gadget, add a row to its
+provider; `src/model.rs` explains the syntax. To try gadgets without the app:
+
+```sh
+cargo run -p gadgets-general --example gadget -- list
+cargo run -p gadgets-general --example gadget -- run ID ENTITY VALUE
+```
+
 ## Desktop builds
 
 ```sh
@@ -52,8 +80,8 @@ macOS may block it on first launch.
 For a local build on an Apple silicon Mac, install the prerequisites above and run
 `cargo tauri build --target aarch64-apple-darwin --bundles app,dmg`.
 
-To publish, set the same version in `src-tauri/Cargo.toml` and
-`src-tauri/tauri.conf.json`, refresh `Cargo.lock`, commit the changes and push
+To publish, set the same version in `src-ui/Cargo.toml`,
+`src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, refresh `Cargo.lock`, commit the changes and push
 a matching tag such as `v0.1.0`. GitLab builds all platforms on the untagged
 Linux Docker runner. MinGW cross-compiles the Windows executable and NSIS
 packages it. CI extracts the installer to check the payload before uploading.
