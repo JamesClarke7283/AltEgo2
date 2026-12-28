@@ -47,6 +47,10 @@ Gadgets that need a key show a lock until you add one.
   Maltego's open protocol, such as a `maltego-trx` project started with
   `python project.py runserver`. Add its address under Transform server in
   Settings, then choose "Run a transform by name" on a node.
+- **Technologies:** the Wappalyzer gadget opens a website and lists what it is
+  built with. It reads the page without running it, so a few technologies that
+  only show in a browser are missed. The fingerprints in `gadgets-general/data`
+  come from [webappanalyzer](https://github.com/enthec/webappanalyzer) (GPL-3.0).
 - **What leaves your machine:** running a gadget sends the node's value to that
   service. Some gadgets contact the investigated site itself.
 
@@ -58,6 +62,19 @@ provider; `src/model.rs` explains the syntax. To try gadgets without the app:
 cargo run -p gadgets-general --example gadget -- list
 cargo run -p gadgets-general --example gadget -- run ID ENTITY VALUE
 ```
+
+## MCP server
+
+AltEgo can be an MCP server, so that AI apps on your computer can read the open
+graph, change it and run gadgets. Click the cog, open the **MCP server** tab and
+turn on "Allow apps to connect". The tab has the setup text for Claude Code and
+for apps that use an `mcpServers` file.
+
+The server is off by default. It listens on `127.0.0.1` only, and every request
+needs the access token from the tab. You can keep apps from changing the graph
+or running gadgets. They never see your API keys, but what they read goes to
+the AI service they use. The code is in `src-tauri/src/mcp.rs` (server and
+tools) and `src-ui/src/mcp.rs` (the graph).
 
 ## Desktop builds
 

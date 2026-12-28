@@ -1,5 +1,5 @@
-//! The settings dialog behind the cog in the title bar: API keys, search
-//! engine and result limit.
+//! The settings dialog behind the cog in the title bar. One tab for gadgets
+//! (API keys, search engine, result limit) and one for the MCP server.
 //!
 //! The backend keeps the keys. This side only learns which ones are saved.
 
@@ -9,14 +9,15 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::components::gadget_results::open;
 use crate::components::icons::{IconExternalLink, IconSearch};
+use crate::components::mcp_settings::McpSettings;
 use crate::state::AppState;
 use crate::tauri_bridge;
 
-const INPUT: &str = "px-2 py-1 rounded-sm text-sm bg-white dark:bg-zinc-900 \
+pub const INPUT: &str = "px-2 py-1 rounded-sm text-sm bg-white dark:bg-zinc-900 \
                      border border-zinc-300 dark:border-zinc-700 \
                      text-zinc-900 dark:text-zinc-100 \
                      focus:outline-none focus:border-orange-500";
-const BUTTON: &str = "px-2 py-1 rounded text-sm border border-zinc-300 dark:border-zinc-700 \
+pub const BUTTON: &str = "px-2 py-1 rounded text-sm border border-zinc-300 dark:border-zinc-700 \
                       hover:bg-zinc-100 dark:hover:bg-zinc-800";
 
 /// Learn at startup which keys are saved, for the lock marks in the menu.
@@ -27,6 +28,12 @@ pub fn load_settings(state: AppState) {
             Err(e) => log::error!("[settings] {e}"),
         }
     });
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Gadgets,
+    Mcp,
 }
 
 #[component]
@@ -40,6 +47,7 @@ fn Dialog(query: String) -> impl IntoView {
     let state = AppState::expect();
     let query = RwSignal::new(query);
     let error = RwSignal::new(None::<String>);
+    let tab = RwSignal::new(Tab::Gadgets);
     let close = move || state.settings_open.set(None);
 
     // The settings file may have been unreadable at startup; say so here.
@@ -58,27 +66,6 @@ fn Dialog(query: String) -> impl IntoView {
         }
     });
     on_cleanup(move || escape.remove());
-
-    let mut listed: Vec<&'static Provider> =
-        gadgets_general::providers().iter().copied().filter(|p| !p.keys.is_empty() && p.id != "search").collect();
-    listed.sort_by_key(|p| p.name.to_lowercase());
-    let total = listed.len();
-    let ready = {
-        let listed = listed.clone();
-        move || state.gadget_settings.with(|s| listed.iter().filter(|p| p.keys.iter().any(|k| s.has(p.id, k.id))).count())
-    };
-    let visible = Memo::new(move |_| {
-        let q = query.get().to_lowercase();
-        let words: Vec<&str> = q.split_whitespace().collect();
-        listed
-            .iter()
-            .filter(|p| {
-                let text = format!("{} {}", p.name, p.about).to_lowercase();
-                words.iter().all(|w| text.contains(w))
-            })
-            .map(|p| p.id)
-            .collect::<Vec<_>>()
-    });
 
     view! {
         <div
@@ -103,52 +90,103 @@ fn Dialog(query: String) -> impl IntoView {
                         on:click=move |_| close()
                     >"×"</button>
                 </div>
+                <div class="flex gap-4 px-4 border-b border-zinc-200 dark:border-zinc-700" role="tablist">
+                    {[(Tab::Gadgets, "Gadgets"), (Tab::Mcp, "MCP server")].map(|(t, label)| view! {
+                        <button
+                            role="tab"
+                            aria-selected=move || (tab.get() == t).to_string()
+                            class=move || if tab.get() == t {
+                                "py-2 border-b-2 border-orange-500 font-medium"
+                            } else {
+                                "py-2 border-b-2 border-transparent text-zinc-500 dark:text-zinc-400 \
+                                 hover:text-zinc-900 dark:hover:text-white"
+                            }
+                            on:click=move |_| {
+                                error.set(None);
+                                tab.set(t);
+                            }
+                        >{label}</button>
+                    })}
+                </div>
                 {move || error.get().map(|e| view! {
                     <div class="px-4 py-2 break-words text-rose-600 dark:text-rose-400 bg-rose-500/10">{e}</div>
                 })}
-                <div class="flex-1 overflow-y-auto px-4 py-4">
-                    <Options error=error />
-
-                    <div class="flex items-baseline gap-2 mt-6 mb-1">
-                        <span class="font-medium">"API keys"</span>
-                        <span class="text-xs text-zinc-500 dark:text-zinc-400">
-                            {ready} " of " {total} " services have a key saved"
-                        </span>
-                    </div>
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
-                        "Keys are saved in a file on this computer that only your user account can read. "
-                        "Each one is sent only to the service it belongs to."
-                    </p>
-                    <div class="relative mb-3">
-                        <span class="absolute inset-y-0 left-2 flex items-center text-zinc-400 pointer-events-none">
-                            <IconSearch class="w-4 h-4".to_string() />
-                        </span>
-                        <input
-                            type="text"
-                            placeholder="Search services…"
-                            prop:value=move || query.get()
-                            on:input=move |ev| query.set(event_target_value(&ev))
-                            class=format!("w-full pl-7 {INPUT}")
-                            style="padding-left: 28px;"
-                        />
-                    </div>
-                    <For
-                        each=move || visible.get()
-                        key=|id| *id
-                        let:id
-                    >
-                        {gadgets_general::providers().iter().find(|p| p.id == id).map(|p| view! {
-                            <ProviderKeys provider=p error=error />
-                        })}
-                    </For>
-                    <Show when=move || visible.with(|v| v.is_empty()) fallback=|| ()>
-                        <div class="py-4 text-center italic text-zinc-500 dark:text-zinc-400">
-                            "No service with a key matches. Many gadgets work without one."
-                        </div>
-                    </Show>
+                <div class="flex-1 overflow-y-auto px-4 py-4" role="tabpanel">
+                    {move || match tab.get() {
+                        Tab::Gadgets => view! { <GadgetSettings query=query error=error /> }.into_any(),
+                        Tab::Mcp => view! { <McpSettings error=error /> }.into_any(),
+                    }}
                 </div>
             </div>
         </div>
+    }
+}
+
+/// Search engine, result limit and API keys.
+#[component]
+fn GadgetSettings(query: RwSignal<String>, error: RwSignal<Option<String>>) -> impl IntoView {
+    let state = AppState::expect();
+    let mut listed: Vec<&'static Provider> =
+        gadgets_general::providers().iter().copied().filter(|p| !p.keys.is_empty() && p.id != "search").collect();
+    listed.sort_by_key(|p| p.name.to_lowercase());
+    let total = listed.len();
+    let ready = {
+        let listed = listed.clone();
+        move || state.gadget_settings.with(|s| listed.iter().filter(|p| p.keys.iter().any(|k| s.has(p.id, k.id))).count())
+    };
+    let visible = Memo::new(move |_| {
+        let q = query.get().to_lowercase();
+        let words: Vec<&str> = q.split_whitespace().collect();
+        listed
+            .iter()
+            .filter(|p| {
+                let text = format!("{} {}", p.name, p.about).to_lowercase();
+                words.iter().all(|w| text.contains(w))
+            })
+            .map(|p| p.id)
+            .collect::<Vec<_>>()
+    });
+
+    view! {
+        <Options error=error />
+
+        <div class="flex items-baseline gap-2 mt-6 mb-1">
+            <span class="font-medium">"API keys"</span>
+            <span class="text-xs text-zinc-500 dark:text-zinc-400">
+                {ready} " of " {total} " services have a key saved"
+            </span>
+        </div>
+        <p class="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
+            "Keys are saved in a file on this computer that only your user account can read. "
+            "Each one is sent only to the service it belongs to."
+        </p>
+        <div class="relative mb-3">
+            <span class="absolute inset-y-0 left-2 flex items-center text-zinc-400 pointer-events-none">
+                <IconSearch class="w-4 h-4".to_string() />
+            </span>
+            <input
+                type="text"
+                placeholder="Search services…"
+                prop:value=move || query.get()
+                on:input=move |ev| query.set(event_target_value(&ev))
+                class=format!("w-full pl-7 {INPUT}")
+                style="padding-left: 28px;"
+            />
+        </div>
+        <For
+            each=move || visible.get()
+            key=|id| *id
+            let:id
+        >
+            {gadgets_general::providers().iter().find(|p| p.id == id).map(|p| view! {
+                <ProviderKeys provider=p error=error />
+            })}
+        </For>
+        <Show when=move || visible.with(|v| v.is_empty()) fallback=|| ()>
+            <div class="py-4 text-center italic text-zinc-500 dark:text-zinc-400">
+                "No service with a key matches. Many gadgets work without one."
+            </div>
+        </Show>
     }
 }
 

@@ -4,6 +4,7 @@
 )]
 
 mod gadgets;
+mod mcp;
 
 use gadgets_maigret::{CheckOptions, Progress, ProgressBatch, SiteCheckResult};
 use tauri::{AppHandle, Emitter, Manager, State, Window};
@@ -232,6 +233,8 @@ pub fn run() {
         .setup(|app| {
             app.manage(gadgets::Runs::default());
             app.manage(gadgets::Store::open(app.handle()));
+            app.manage(mcp::Mcp::open(app.handle()));
+            mcp::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -250,6 +253,10 @@ pub fn run() {
             gadgets::gadget_set_key,
             gadgets::gadget_set_options,
             gadgets::open_link,
+            mcp::mcp_status,
+            mcp::mcp_configure,
+            mcp::mcp_new_token,
+            mcp::mcp_reply,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

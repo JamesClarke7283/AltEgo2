@@ -19,7 +19,7 @@ fn attrs(doc: &Html, selector: &str, attr: &str) -> Vec<String> {
     doc.select(&sel).filter_map(|e| e.value().attr(attr)).map(|s| s.trim().to_string()).collect()
 }
 
-fn links(doc: &Html, base: &Url, selector: &str, attr: &str) -> Vec<Url> {
+pub(super) fn links(doc: &Html, base: &Url, selector: &str, attr: &str) -> Vec<Url> {
     attrs(doc, selector, attr).iter().filter_map(|h| base.join(h).ok()).filter(|u| matches!(u.scheme(), "http" | "https")).collect()
 }
 
@@ -31,7 +31,7 @@ fn title(doc: &Html) -> Option<String> {
 
 /// Visible text only: script bodies are full of number runs that look like
 /// phone numbers.
-fn visible(html: &str) -> String {
+pub(super) fn visible(html: &str) -> String {
     let no_code = Regex::new(r"(?is)<(script|style|noscript|svg)\b.*?</(script|style|noscript|svg)>").expect("valid pattern").replace_all(html, " ").into_owned();
     Html::parse_document(&no_code).root_element().text().collect::<Vec<_>>().join(" ")
 }
@@ -89,7 +89,6 @@ pub async fn page(ctx: &Ctx<'_>, what: &str) -> Res {
                 .collect()
         }
         "trackers" => trackers(&html),
-        "tech" => technologies(&html, &doc),
         "regex" => {
             let pattern = ctx.prop("Pattern").ok_or("Enter a pattern to look for.")?;
             let re = Regex::new(pattern).map_err(|e| format!("The pattern is not valid: {e}"))?;
@@ -97,23 +96,6 @@ pub async fn page(ctx: &Ctx<'_>, what: &str) -> Res {
         }
         w => text::find(w, &visible(&html)),
     })
-}
-
-/// A few platforms that are easy to recognise from markup.
-fn technologies(html: &str, doc: &Html) -> Vec<Found> {
-    const SIGNS: &[(&str, &str, &str)] = &[
-        ("wp-content/", "WordPress", "CMS"), ("Drupal.settings", "Drupal", "CMS"), ("/media/jui/", "Joomla", "CMS"),
-        ("cdn.shopify.com", "Shopify", "E-commerce"), ("static.wixstatic.com", "Wix", "Site builder"),
-        ("squarespace.com", "Squarespace", "Site builder"), ("webflow.", "Webflow", "Site builder"),
-        ("/_next/", "Next.js", "Framework"), ("/_nuxt/", "Nuxt", "Framework"), ("data-reactroot", "React", "Library"),
-        ("ng-version", "Angular", "Framework"), ("jquery", "jQuery", "Library"), ("bootstrap", "Bootstrap", "Library"),
-        ("cdn-cgi/", "Cloudflare", "CDN"), ("cloudfront.net", "Amazon CloudFront", "CDN"), ("js.stripe.com", "Stripe", "Payments"),
-        ("js.hs-scripts.com", "HubSpot", "Marketing"), ("recaptcha", "reCAPTCHA", "Security"),
-    ];
-    let mut out: Vec<Found> =
-        SIGNS.iter().filter(|(s, ..)| html.contains(s)).map(|(_, n, c)| Found::new("BuiltWithTechnology", *n).with("Category", *c)).collect();
-    out.extend(attrs(doc, "meta[name='generator']", "content").into_iter().map(|g| Found::new("BuiltWithTechnology", g).with("Category", "Generator")));
-    out
 }
 
 /// Follow links inside the site and collect addresses or outside links.

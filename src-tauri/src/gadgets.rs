@@ -19,7 +19,7 @@ use tokio::sync::oneshot;
 /// What a cancelled run fails with. The frontend compares against it.
 const CANCELLED: &str = "Cancelled";
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -93,7 +93,7 @@ impl Store {
         Store { path, settings: Mutex::new(settings) }
     }
 
-    fn settings(&self) -> Result<Settings, String> {
+    pub fn settings(&self) -> Result<Settings, String> {
         lock(&self.settings).clone()
     }
 
@@ -111,7 +111,7 @@ impl Store {
 }
 
 /// Replace `path` in one step with a file only this user can read.
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

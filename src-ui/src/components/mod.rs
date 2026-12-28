@@ -11,6 +11,7 @@ pub mod gadget_panel;
 pub mod gadget_prompt;
 pub mod gadget_results;
 pub mod icons;
+pub mod mcp_settings;
 pub mod menu_bar;
 pub mod palette;
 pub mod right_sidebar;

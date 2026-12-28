@@ -12,6 +12,7 @@ license = "AGPL-3.0-or-later"
 default = ["native"]
 native = [
     "dep:base64",
+    "dep:fancy-regex",
     "dep:futures",
     "dep:hmac",
     "dep:httpdate",
@@ -20,6 +21,7 @@ native = [
     "dep:md-5",
     "dep:percent-encoding",
     "dep:regex",
+    "dep:regex-syntax",
     "dep:reqwest",
     "dep:roxmltree",
     "dep:scraper",
@@ -36,6 +38,8 @@ serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "json"], optional = true }
 tokio = { version = "1", features = ["net", "io-util", "time", "rt", "macros"], optional = true }
 regex = { version = "1", optional = true }
+regex-syntax = { version = "0.8", optional = true }
+fancy-regex = { version = "0.22", optional = true }
 futures = { version = "0.3", optional = true }
 percent-encoding = { version = "2", optional = true }
 base64 = { version = "0.23.1", optional = true }

@@ -19,6 +19,8 @@ pub fn EdgeView(edge: Edge) -> impl IntoView {
         })
     };
 
+    let label = Memo::new(move |_| state.edges.with(|m| m.get(&edge_id).and_then(|e| e.label.clone())));
+
     let selected = move || state.selection.get() == Selection::Edge(edge_id);
 
     let stroke_class = move || {
@@ -46,6 +48,16 @@ pub fn EdgeView(edge: Edge) -> impl IntoView {
                         stroke-width=move || stroke_width().to_string()
                         on:pointerdown=on_pointer_down
                     />
+                    {move || label.get().map(|text| view! {
+                        <text
+                            x=(x1 + x2) / 2.0 y=(y1 + y2) / 2.0 + 3.0
+                            text-anchor="middle"
+                            font-size="10"
+                            pointer-events="none"
+                            class="fill-zinc-600 dark:fill-zinc-300 stroke-white dark:stroke-zinc-900"
+                            style="paint-order: stroke; stroke-width: 4px;"
+                        >{text}</text>
+                    })}
                 }
             }}
         </Show>

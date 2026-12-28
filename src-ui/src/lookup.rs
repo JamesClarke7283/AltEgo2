@@ -111,7 +111,7 @@ pub fn cancel(state: AppState, run_id: String) {
 
 /// A transform server can return types AltEgo does not have. Keep those as
 /// phrases that say what they were.
-fn known_type(found: &mut Found) {
+pub fn known_type(found: &mut Found) {
     if !is_annotation(found) && EntityType::from_name(&found.entity).is_none() {
         let kind = std::mem::replace(&mut found.entity, "Phrase".into());
         found.properties.push(("Original Type".into(), kind));
@@ -153,7 +153,7 @@ pub fn add_all(state: AppState, run: &LookupRun) {
     add(state, run, &picks);
 }
 
-fn picks(results: &[Found]) -> Vec<usize> {
+pub fn picks(results: &[Found]) -> Vec<usize> {
     let matches = results.iter().filter(|f| f.entity == MATCH).count();
     (0..results.len()).filter(|i| results[*i].entity != MATCH || matches == 1).collect()
 }
@@ -170,30 +170,41 @@ pub fn is_added(state: AppState, run: &LookupRun, index: usize, track: bool) -> 
 
 fn add(state: AppState, run: &LookupRun, indexes: &[usize]) {
     let source = run.source_node_id;
-    let Some(origin) = state.nodes.with_untracked(|m| m.get(&source).map(|n| n.position)) else {
+    if !state.nodes.with_untracked(|m| m.contains_key(&source)) {
         if let Some(w) = web_sys::window() {
             let _ = w.alert_with_message("The node this gadget ran on is gone, so there is nothing to attach results to.");
         }
         return;
-    };
-    if indexes.is_empty() {
-        return;
     }
     let results = run.output.with_untracked(|o| o.results.clone());
+    let done = insert(state, Some(source), &results, indexes);
+    run.added.update(|m| m.extend(done));
+}
+
+/// Put the results at `indexes` in the graph as one undo step, connected to
+/// `source` if there is one. What is there already gets reused.
+pub fn insert(state: AppState, source: Option<NodeId>, results: &[Found], indexes: &[usize]) -> Vec<(usize, Added)> {
+    if indexes.is_empty() {
+        return Vec::new();
+    }
+    let origin = source.and_then(|id| state.nodes.with_untracked(|m| m.get(&id).map(|n| n.position)));
+    // Without a source the middle of an empty canvas is as good as any place.
+    let (origin, first) = origin.map_or((LONE, Some(LONE)), |o| (o, None));
     let mut taken: Vec<(f64, f64)> = state.nodes.with_untracked(|m| m.values().map(|n| n.position).collect());
-    let mut slots = ring_slots(origin);
+    let mut slots = first.into_iter().chain(ring_slots(origin));
     let mut done: Vec<(usize, Added)> = Vec::new();
 
     state.with_transaction(|| {
         for &index in indexes {
             let Some(found) = results.get(index) else { continue };
             if is_annotation(found) {
+                let Some(source) = source else { continue };
                 annotate(state, source, found);
                 done.push((index, Added { node: source, created: false, edge: None }));
                 continue;
             }
             let Some(entity) = EntityType::from_name(&found.entity) else { continue };
-            let existing = state.nodes.with_untracked(|m| m.values().find(|n| n.id != source && is_same(n, entity, found)).map(|n| n.id));
+            let existing = state.nodes.with_untracked(|m| m.values().find(|n| Some(n.id) != source && is_same(n, entity, found)).map(|n| n.id));
             let node = match existing {
                 Some(id) => {
                     fill_blanks(state, id, found);
@@ -207,11 +218,11 @@ fn add(state: AppState, run: &LookupRun, indexes: &[usize]) {
                     state.add_node_with_properties(entity, pos, &props)
                 }
             };
-            let edge = state.add_edge(source, node);
+            let edge = source.and_then(|s| state.add_edge(s, node));
             done.push((index, Added { node, created: existing.is_none(), edge }));
         }
     });
-    run.added.update(|m| m.extend(done));
+    done
 }
 
 /// Is this node what the result describes? Same type and name, and nothing
@@ -256,6 +267,8 @@ fn annotate(state: AppState, id: NodeId, found: &Found) {
 }
 
 const SPACING: f64 = 105.0;
+/// Where a node goes that belongs to no other.
+const LONE: (f64, f64) = (460.0, 340.0);
 
 /// Places for new nodes: rings around the source, each as full as the
 /// spacing allows.

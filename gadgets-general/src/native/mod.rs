@@ -12,6 +12,7 @@ mod search;
 mod stix;
 pub(crate) mod text;
 mod transform;
+mod wappalyzer;
 mod web;
 mod whois;
 
@@ -40,6 +41,7 @@ pub(crate) async fn run(ctx: &Ctx<'_>, call: &str) -> Res {
         "text" => text::run(ctx, arg),
         "props" => text::properties(ctx, arg),
 
+        "wappalyzer" => wappalyzer::technologies(ctx).await,
         "web" => web::page(ctx, arg).await,
         "mirror" => web::mirror(ctx, arg).await,
         "profile" => web::profile(ctx).await,
@@ -73,6 +75,6 @@ pub(crate) async fn run(ctx: &Ctx<'_>, call: &str) -> Res {
 #[cfg(test)]
 pub(crate) const NAMES: &[&str] = &[
     "dns", "resolve", "ptr", "axfr", "brute", "enumerate", "dyndns", "ports", "quick_site", "twist", "whois", "net",
-    "text", "props", "web", "mirror", "profile", "telegram", "metadata", "exif", "stix", "geospy", "cymru", "espy", "hackertarget", "transform", "cert", "search", "wayback", "pgp",
+    "text", "props", "wappalyzer", "web", "mirror", "profile", "telegram", "metadata", "exif", "stix", "geospy", "cymru", "espy", "hackertarget", "transform", "cert", "search", "wayback", "pgp",
     "pwned_password", "watson",
 ];

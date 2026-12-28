@@ -3,6 +3,31 @@
 Versions follow the rules in [AGENTS.md](AGENTS.md). GitLab copies the section
 for a tag into that release's notes.
 
+## 0.3.0 - 2026-12-28
+
+### Added
+
+- An MCP server, so that AI apps on your computer, such as Claude Code, can read
+  the open graph, change it and run gadgets. Turn it on in Settings, in the new
+  MCP server tab. It is off by default, only reachable from your own computer
+  and needs an access token.
+- A Wappalyzer gadget that shows which technologies a website uses, with
+  versions where the site reveals them. It knows about 6,800 technologies and
+  needs no key.
+- Links with a label now show it on the graph.
+
+### Changed
+
+- A new app icon, the orange sunburst from the title bar, replaces the default
+  Tauri logo.
+- The Wappalyzer gadget replaces "Technologies in the page source", which knew
+  18 technologies.
+
+### Known limits
+
+- Wappalyzer reads a page without running it, so it misses technologies that
+  only show up as JavaScript variables in a browser.
+
 ## 0.2.0 - 2026-12-28
 
 ### Added

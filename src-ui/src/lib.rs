@@ -7,6 +7,7 @@ pub mod entities;
 pub mod gadgets;
 pub mod hotkeys;
 pub mod lookup;
+mod mcp;
 pub mod state;
 pub mod tauri_bridge;
 pub mod theme;

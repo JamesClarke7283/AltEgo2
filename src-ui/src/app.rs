@@ -15,6 +15,7 @@ use crate::components::right_sidebar::RightSidebar;
 use crate::components::settings::{SettingsDialog, load_settings};
 use crate::components::title_bar::TitleBar;
 use crate::hotkeys;
+use crate::mcp;
 use crate::state::AppState;
 use crate::theme;
 
@@ -25,6 +26,7 @@ pub fn App() -> impl IntoView {
     theme::init(state);
     hotkeys::install(state);
     load_settings(state);
+    mcp::install(state);
 
     view! {
         <div class="h-screen w-screen flex flex-col \

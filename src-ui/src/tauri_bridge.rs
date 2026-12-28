@@ -182,6 +182,68 @@ pub async fn gadget_set_options(search_engine: SearchEngine, limit: u32) -> Resu
     invoke("gadget_set_options", &SetOptionsArgs { search_engine, limit }).await.map_err(error_text)
 }
 
+// ---------------------------------------------------------------------------
+// MCP server
+// ---------------------------------------------------------------------------
+
+/// What connected apps may do besides reading the graph.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpAccess {
+    pub edit: bool,
+    pub gadgets: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpView {
+    pub enabled: bool,
+    pub running: bool,
+    pub port: u16,
+    pub token: String,
+    pub access: McpAccess,
+    pub error: Option<String>,
+}
+
+pub async fn mcp_status() -> Result<McpView, String> {
+    invoke("mcp_status", &Empty {}).await.map_err(error_text)
+}
+
+#[derive(Serialize)]
+struct McpConfigureArgs {
+    enabled: bool,
+    port: u16,
+    access: McpAccess,
+}
+
+pub async fn mcp_configure(enabled: bool, port: u16, access: McpAccess) -> Result<McpView, String> {
+    invoke("mcp_configure", &McpConfigureArgs { enabled, port, access }).await.map_err(error_text)
+}
+
+/// Replace the access token. Apps with the old one can no longer connect.
+pub async fn mcp_new_token() -> Result<McpView, String> {
+    invoke("mcp_new_token", &Empty {}).await.map_err(error_text)
+}
+
+#[derive(Serialize)]
+struct McpReplyArgs {
+    id: u64,
+    /// JSON.
+    value: Option<String>,
+    error: Option<String>,
+}
+
+/// Answer an `mcp-request` event.
+pub async fn mcp_reply(id: u64, answer: Result<String, String>) {
+    let (value, error) = match answer {
+        Ok(v) => (Some(v), None),
+        Err(e) => (None, Some(e)),
+    };
+    if let Err(e) = invoke::<_, ()>("mcp_reply", &McpReplyArgs { id, value, error }).await {
+        log::error!("[mcp] {}", error_text(e));
+    }
+}
+
 #[derive(Serialize)]
 struct OpenLinkArgs {
     url: String,

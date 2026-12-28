@@ -1,6 +1,6 @@
 [package]
 name = "src_tauri"
-version = "0.2.0"
+version = "0.3.0"
 description = "A Tauri App"
 authors = ["you"]
 license = ""
@@ -22,9 +22,15 @@ tauri-plugin-opener = "2"
 gadgets-general = { path = "../gadgets-general" }
 gadgets-maigret = { path = "../gadgets-maigret" }
 rlimit = "0.10"
-tokio = { version = "1", features = ["sync", "rt", "time", "macros"] }
+tokio = { version = "1", features = ["sync", "rt", "time", "macros", "net"] }
+tokio-util = "0.7"
+# The MCP server behind Settings, MCP server.
+rmcp = { version = "3.17", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+getrandom = "0.3"
 
 [dev-dependencies]
+reqwest = { version = "0.12", default-features = false }
 tauri = { version = "2.10.1", features = ["test"] }
 
 [features]

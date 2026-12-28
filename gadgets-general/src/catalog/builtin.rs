@@ -3,7 +3,7 @@
 use crate::model::*;
 
 pub const PROVIDERS: &[&Provider] = &[
-    &DNS, &WHOIS, &SEARCH, &WEB, &TEXT, &PROPERTIES, &NETBLOCKS, &CERTS, &CRTSH, &CERTSPOTTER, &WAYBACK, &WIKIPEDIA, &PGP, &OSM,
+    &DNS, &WHOIS, &SEARCH, &WAPPALYZER, &WEB, &TEXT, &PROPERTIES, &NETBLOCKS, &CERTS, &CRTSH, &CERTSPOTTER, &WAYBACK, &WIKIPEDIA, &PGP, &OSM,
     &TWIST, &RIPESTAT, &WATSON, &TRANSFORMS,
 ];
 
@@ -109,6 +109,15 @@ const SEARCH: Provider = Provider {
     ..Provider::NEW
 };
 
+const WAPPALYZER: Provider = Provider {
+    id: "wappalyzer",
+    name: "Wappalyzer",
+    about: "Opens a website and recognises what it is built with, from Wappalyzer's open fingerprint list.",
+    site: "https://github.com/enthec/webappanalyzer",
+    gadgets: &[native("Technologies this website uses", "Website URL Domain DNSName", "wappalyzer").direct()],
+    ..Provider::NEW
+};
+
 const WEB: Provider = Provider {
     id: "web",
     name: "Web page",
@@ -122,7 +131,6 @@ const WEB: Provider = Provider {
         native("Websites it links to", "URL Website", "web:websites").direct(),
         native("Images on the page", "URL Website", "web:images").direct(),
         native("Tracking codes", "URL Website", "web:trackers").direct(),
-        native("Technologies in the page source", "URL Website", "web:tech").direct(),
         native("Crypto addresses on the page (BTC)", "URL Website", "web:btc").direct(),
         native("Crypto addresses on the page (ETH)", "URL Website", "web:eth").direct(),
         native("Hashtags on the page", "URL Website", "web:hashtags").direct(),

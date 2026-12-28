@@ -422,13 +422,18 @@ pub(crate) async fn read(mut resp: reqwest::Response) -> Result<Vec<u8>, String>
     Ok(body)
 }
 
-/// Download a page or file.
-pub(crate) async fn fetch(ctx: &Ctx<'_>, url: &str) -> Result<(String, Vec<u8>), String> {
+/// Request a page or file, whatever the site makes of it.
+pub(crate) async fn open(ctx: &Ctx<'_>, url: &str) -> Result<reqwest::Response, String> {
     let url = if url.contains("://") { url.to_string() } else { format!("http://{url}") };
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("Only http and https addresses can be opened.".into());
     }
-    let resp = ctx.client.get(&url).send().await.map_err(|e| net_error("The site", e))?;
+    ctx.client.get(&url).send().await.map_err(|e| net_error("The site", e))
+}
+
+/// Download a page or file.
+pub(crate) async fn fetch(ctx: &Ctx<'_>, url: &str) -> Result<(String, Vec<u8>), String> {
+    let resp = open(ctx, url).await?;
     if !resp.status().is_success() {
         return Err(format!("The site answered {}.", resp.status()));
     }
