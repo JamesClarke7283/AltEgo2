@@ -34,7 +34,18 @@ def checksum(path):
         return None
 
 
+def changes():
+    """The section of CHANGELOG.md for this version, without its heading."""
+    sections = Path("CHANGELOG.md").read_text().split("\n## ")
+    for section in sections[1:]:
+        heading, _, body = section.partition("\n")
+        if heading.split()[0] == version:
+            return body.strip()
+    raise ValueError(f"CHANGELOG.md has no section for {version}")
+
+
 def main():
+    notes = changes()
     sums = dist / "SHA256SUMS"
     manifests = [sums, dist / "SHA256SUMS-macos"]
     files = {}
@@ -74,7 +85,8 @@ def main():
             "On Windows, run the unsigned setup.exe installer. On Linux, choose "
             "the DEB, RPM or AppImage. On an Apple silicon Mac, open the DMG and drag "
             "AltEgo 2 into Applications. The Mac app is ad hoc signed and has not been "
-            "notarized by Apple. SHA256SUMS contains the download checksums."
+            "notarized by Apple. SHA256SUMS contains the download checksums.\n\n"
+            f"## Changes\n\n{notes}"
         ),
         "assets": {"links": links},
     }

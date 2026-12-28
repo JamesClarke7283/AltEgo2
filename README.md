@@ -81,8 +81,9 @@ For a local build on an Apple silicon Mac, install the prerequisites above and r
 `cargo tauri build --target aarch64-apple-darwin --bundles app,dmg`.
 
 To publish, set the same version in `src-ui/Cargo.toml`,
-`src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, refresh `Cargo.lock`, commit the changes and push
-a matching tag such as `v0.1.0`. GitLab builds all platforms on the untagged
+`src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, refresh `Cargo.lock`, add
+a section for the version to `CHANGELOG.md` (publishing fails without one),
+commit the changes and push a matching tag such as `v0.1.0`. GitLab builds all platforms on the untagged
 Linux Docker runner. MinGW cross-compiles the Windows executable and NSIS
 packages it. CI extracts the installer to check the payload before uploading.
 The Apple silicon job uses Clang, LLD and the macOS 15.5 SDK to cross-compile
